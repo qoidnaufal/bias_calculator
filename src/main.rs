@@ -23,7 +23,8 @@ Commands
     -vbe            : set the vbe drop of the device (default: 0.65)
     -vbias          : set the bias voltage if any (default: vcc)
     -hpass          : set the desired hi-pass filter frequency cutoff at the input (default: 3.3Hz)
-    -lpass          : set the desired lo-pass filter for the Miller capacitor (default: 7.7kHz)
+    -fbc            : set the desired cutoff frequency for the base-collector Miller capacitor (default: None)
+    -fbe            : set the desired cutoff frequency for the base-emitter Miller capacitor (default: None)
 
 Mode (default: ce)
     -cc             : set the mode of the device to common collector
@@ -32,8 +33,9 @@ Mode (default: ce)
 Config (for bjt, default: vdiv)
     -vdiv           : set the bias configuration to voltage divider bias
     -cfb            : set the bias configuration to collector feedback resistor
-    -cfdiv          : set the bias configuration to collector feedback resistor with a base shunt-resistor
-    -split          : set the bias configuration to split collector feedback with shunt network in between 2 feedback resistors
+    -cfdiv          : set the bias configuration to collector feedback resistor with a base to ground resistor
+    -splitfb        : set the bias configuration to split collector feedback with shunt network in between 2 feedback resistors
+    -splitdiv       : set the bias configuration to voltage divider with a resistor from the split node to base
     -fixed          : set the bias configuration to fixed bias
     -bts            : set the bias configuration to bootstrap
     -boost          : set to calculate emitter bypass capacitor

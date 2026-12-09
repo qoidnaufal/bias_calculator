@@ -1,6 +1,5 @@
 use crate::util::{Error, SelectError, self};
-use crate::bjt::{BjtMode, BiasConfig, ACNetwork};
-use crate::rpar;
+use crate::bjt::{BjtMode, BiasConfig};
 use crate::valve::ValveMode;
 
 pub(crate) fn parse(s: &str) -> Result<f64, Error> {
@@ -47,7 +46,8 @@ pub(crate) struct BjtParams {
     pub(crate) ic:       f64,
     pub(crate) beta:     f64,
     pub(crate) hpass:    f64,
-    pub(crate) lpass:    f64,
+    pub(crate) fbc:      Option<f64>,
+    pub(crate) fbe:      Option<f64>,
     pub(crate) vcc:      f64,
     pub(crate) vbe:      f64,
     pub(crate) ve:       f64,
@@ -64,7 +64,8 @@ impl Default for BjtParams {
             ic:       500e-6,
             beta:     1e2,
             hpass:    3.3,
-            lpass:    7.7e3,
+            fbc:      None,
+            fbe:      None,
             vcc:      24.0,
             vbe:      0.65,
             vc:       None,
@@ -100,7 +101,8 @@ impl BjtParams {
                     "-ic"              => { params.ic = flag_value(cmd, i)?; i += 1 },
                     "-beta" | "-hfe"   => { params.beta = flag_value(cmd, i)?; i += 1 },
                     "-hpass"           => { params.hpass = flag_value(cmd, i)?; i += 1 },
-                    "-lpass"           => { params.lpass = flag_value(cmd, i)?; i += 1 },
+                    "-fbc"             => { params.fbc = Some(flag_value(cmd, i)?); i += 1 },
+                    "-fbe"             => { params.fbe = Some(flag_value(cmd, i)?); i += 1 },
                     "-vcc"             => { params.vcc = flag_value(cmd, i)?; i += 1 },
                     "-ve"              => { params.ve = flag_value(cmd, i)?; i += 1 },
                     "-vc"              => { params.vc = Some(flag_value(cmd, i)?); i += 1 },
@@ -136,12 +138,19 @@ impl BjtParams {
             ("-ic", self.ic),
             ("-beta/-hfe", self.beta),
             ("-hpass", self.hpass),
-            ("-lpass", self.lpass),
             ("-vcc", self.vcc),
             ("-ve", self.ve),
             ("-vbe", self.vbe),
         ] {
             if !(v.is_finite() && v > 0.0) {
+                return Err(Error::InvalidArgs(format!("{name} must be a positive, finite number")));
+            }
+        }
+        for (name, v_opt) in [
+            ("-fbe", self.fbe),
+            ("-fbc", self.fbc),
+        ] {
+            if let Some(v) = v_opt && !(v.is_finite() && v > 0.0) {
                 return Err(Error::InvalidArgs(format!("{name} must be a positive, finite number")));
             }
         }
@@ -247,69 +256,6 @@ impl BjtParams {
         let hi = self.vcc - vc;
         println!("clipping threshold : lo = {lo:.2e} | hi = {hi:.2e}");
     }
-
-    pub(crate) fn check_boost(&self, zo: f64, re: f64, ree: f64) -> Result<ACNetwork, Error> {
-        let min_gain = zo / (re + ree);
-
-        if self.boost {
-            let hz = util::prompt_positive("Select boosted frequency: ")?;
-
-            let ze = rpar!(re, ree);
-
-            let max_gain = zo / ree;
-
-            let target = loop {
-                let t = util::prompt_positive(&format!(
-                    "Available gain: \x1B[1;33m{min_gain:.2}\x1B[0m - \x1B[1;33m{max_gain:.2}\x1B[0m, set the desired gain: "
-                ))?;
-
-                let t = t.min(max_gain);
-                if t > min_gain {
-                    break t;
-                }
-            };
-
-            if (target - max_gain).abs() < 1e-2 {
-                return Ok(ACNetwork {
-                    r_bypass: None,
-                    c_bypass: Some(util::rcf(ze, hz)),
-                    gain: max_gain,
-                });
-            }
-
-            let a = zo / target - ree;
-            let suggested_r_bypass = util::par_extract(a, re);
-
-            let new_r = util::prompt_positive(&format!(
-                "Suggested r_bypass is \x1B[1;33m{suggested_r_bypass:.2e}\x1B[0m, select your value: "
-            ))?;
-
-            let suggested_c_bypass = util::rcf(new_r + ze, hz);
-            let ac_re = rpar!(new_r, re);
-
-            let new_gain = zo / (ac_re + ree);
-            println!("ac_gain is: \x1B[1;33m{new_gain:.2}\x1B[0m");
-
-            let new_c = util::prompt_positive(&format!(
-                "Suggested c_bypass is \x1B[1;33m{suggested_c_bypass:.2e}\x1B[0m, select your value: "
-            ))?;
-
-            let new_freq = util::rcf(new_r + ze, new_c);
-            println!("boosted freq is: \x1B[1;33m{new_freq:.2}\x1B[0m");
-
-            Ok(ACNetwork {
-                r_bypass: Some(new_r),
-                c_bypass: Some(new_c),
-                gain: new_gain,
-            })
-        } else {
-            Ok(ACNetwork {
-                r_bypass: None,
-                c_bypass: None,
-                gain: min_gain,
-            })
-        }
-    }
 }
 
 #[derive(Default)]
@@ -413,7 +359,8 @@ fn get_mode_and_bias(params: &mut BjtParams, mode_locked: &mut bool, bias_locked
         "-vdiv"          => { lock_option(bias_locked, "bias", s)?;  params.bias = BiasConfig::VoltageDivider },
         "-cfb"           => { lock_option(bias_locked, "bias", s)?;  params.bias = BiasConfig::CollectorFeedback },
         "-cfdiv"         => { lock_option(bias_locked, "bias", s)?;  params.bias = BiasConfig::CollectorFeedbackDivider },
-        "-split"         => { lock_option(bias_locked, "bias", s)?;  params.bias = BiasConfig::CollectorFeedbackSplit },
+        "-splitfb"       => { lock_option(bias_locked, "bias", s)?;  params.bias = BiasConfig::SplitCollectorFeedback },
+        "-splitdiv"      => { lock_option(bias_locked, "bias", s)?;  params.bias = BiasConfig::SplitDivider },
         "-fixed"         => { lock_option(bias_locked, "bias", s)?;  params.bias = BiasConfig::FixedBias },
         "-bts"           => { lock_option(bias_locked, "bias", s)?;  params.bias = BiasConfig::Bootstrap },
         "-boost"         => { params.boost = true },

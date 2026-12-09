@@ -124,10 +124,10 @@ pub(crate) fn select_positive(what: &str, suggest: f64) -> Result<f64, Error> {
 }
 
 /// Like `select`, but only accepts 0 < value <= max.
-pub(crate) fn select_upto(what: &str, suggest: f64, max: f64) -> Result<f64, Error> {
-    let mut value = suggest;
+pub(crate) fn select_upto(what: &str, max: f64) -> Result<f64, Error> {
+    let mut value = max;
 
-    select(what, suggest, |new| {
+    select(what, max, |new| {
         if new.is_finite() && new > 0.0 && new <= max {
             value = new;
             Ok(())
