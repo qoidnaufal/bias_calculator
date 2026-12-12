@@ -148,15 +148,18 @@ fn print_mode(mode: &BjtMode, bias: &BiasConfig) {
     println!("\x1B[1;32m{}\x1B[0m - \x1B[1;32m{}\x1B[0m", mode, bias);
 }
 
-/// rn: resistance from base to AC ground
-/// rd: rn + extra frop from collector feedback (rd == rn if no feedback)
-fn miller_cap(params: &BjtParams, ac: &ACNetwork, zo: f64, zi: f64) {
+fn miller_cap(params: &BjtParams, ac: &ACNetwork, rpi: f64) {
+    // cbc = 1 / (2pi * Rs * f * (1 + ac gain))
     if let Some(f) = params.fbc {
-        let cbc = rcf(rpar!(zo, zi), f * (1.0 + ac.gain));
+        let cbc = rcf(params.rs.unwrap(), f * (1.0 + ac.gain));
+        // let cbc = rcf(rpar!(zo, zi), f * (1.0 + ac.gain));
         print!("cbc              : {cbc:.2e}\n");
     }
+    // cbe = 1 / (2pi * f * (rpi || [Rs + (1 + beta) * Re]))
     if let Some(f) = params.fbe {
-        let cbe = rcf(rpar!(zi, ac.re_ac), f);
+        let gamma = params.gamma();
+        let cbe = rcf(rpar!(rpi, params.rs.unwrap() + (gamma * ac.re_ac)), f);
+        // let cbe = rcf(rpar!(zi, ac.re_ac), f);
         print!("cbe              : {cbe:.2e}\n");
     }
 }
@@ -194,7 +197,7 @@ fn collector_feedback(params: &BjtParams) -> Result<(), Error> {
     print!("re               : {re:.2e}\n");
     print!("rf               : {rf:.2e}\n");
     print!("input cap        : {input_cap:.2e}\n");
-    miller_cap(&params, &rc_bypass, zo, zi);
+    miller_cap(&params, &rc_bypass, rpi);
     print!("{rc_bypass:?}\n");
     print!("-----------------------------------\n");
     print!("zi               : {zi:.2e}\n");
@@ -253,7 +256,7 @@ fn collector_feedback_divider(params: &BjtParams) -> Result<(), Error> {
     print!("rf               : {rf:.2e}\n");
     print!("rbg              : {rbg:.2e}\n");
     print!("input cap        : {input_cap:.2e}\n");
-    miller_cap(&params, &rc_bypass, zo, zi);
+    miller_cap(&params, &rc_bypass, rpi);
     print!("{rc_bypass:?}\n");
     print!("-----------------------------------\n");
     print!("zi               : {zi:.2e}\n");
@@ -335,7 +338,7 @@ fn split_collector_feedback(params: &BjtParams) -> Result<(), Error> {
     print!("rb               : {rb:.2e}\n");
     print!("input cap        : {input_cap:.2e}\n");
     print!("shunt cap        : {shunt_cap:.2e}\n");
-    miller_cap(&params, &rc_bypass, zo, zi);
+    miller_cap(&params, &rc_bypass, rpi);
     print!("{rc_bypass:?}\n");
     print!("-----------------------------------\n");
     print!("zi               : {zi:.2e}\n");
@@ -402,7 +405,7 @@ fn split_divider_ce(params: &BjtParams) -> Result<(), Error> {
     print!("rb               : {rb:.2e}\n");
     print!("input cap        : {input_cap:.2e}\n");
     print!("shunt cap        : {shunt_cap:.2e}\n");
-    miller_cap(&params, &rc_bypass, rc, zi);
+    miller_cap(&params, &rc_bypass, rpi);
     print!("{rc_bypass:?}\n");
     print!("-----------------------------------\n");
     print!("zi               : {zi:.2e}\n");
@@ -453,7 +456,7 @@ fn voltage_divider_ce(params: &BjtParams) -> Result<(), Error> {
     print!("r1               : {r1:.2e}\n");
     print!("r2               : {r2:.2e}\n");
     print!("input cap        : {input_cap:.2e}\n");
-    miller_cap(&params, &rc_bypass, rc, zi);
+    miller_cap(&params, &rc_bypass, rpi);
     print!("{rc_bypass:?}\n");
     print!("-----------------------------------\n");
     print!("zi               : {zi:.2e}\n");

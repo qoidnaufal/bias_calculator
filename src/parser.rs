@@ -48,6 +48,7 @@ pub(crate) struct BjtParams {
     pub(crate) hpass:    f64,
     pub(crate) fbc:      Option<f64>,
     pub(crate) fbe:      Option<f64>,
+    pub(crate) rs:       Option<f64>,
     pub(crate) vcc:      f64,
     pub(crate) vbe:      f64,
     pub(crate) ve:       f64,
@@ -66,6 +67,7 @@ impl Default for BjtParams {
             hpass:    3.3,
             fbc:      None,
             fbe:      None,
+            rs:       None,
             vcc:      24.0,
             vbe:      0.65,
             vc:       None,
@@ -103,6 +105,7 @@ impl BjtParams {
                     "-hpass"           => { params.hpass = flag_value(cmd, i)?; i += 1 },
                     "-fbc"             => { params.fbc = Some(flag_value(cmd, i)?); i += 1 },
                     "-fbe"             => { params.fbe = Some(flag_value(cmd, i)?); i += 1 },
+                    "-rs"              => { params.rs = Some(flag_value(cmd, i)?); i += 1 },
                     "-vcc"             => { params.vcc = flag_value(cmd, i)?; i += 1 },
                     "-ve"              => { params.ve = flag_value(cmd, i)?; i += 1 },
                     "-vc"              => { params.vc = Some(flag_value(cmd, i)?); i += 1 },
@@ -146,12 +149,20 @@ impl BjtParams {
                 return Err(Error::InvalidArgs(format!("{name} must be a positive, finite number")));
             }
         }
-        for (name, v_opt) in [
+        for (name, f) in [
             ("-fbe", self.fbe),
             ("-fbc", self.fbc),
         ] {
-            if let Some(v) = v_opt && !(v.is_finite() && v > 0.0) {
-                return Err(Error::InvalidArgs(format!("{name} must be a positive, finite number")));
+            if let Some(val) = f {
+                if !(val.is_finite() && val > 0.0) {
+                    return Err(Error::InvalidArgs(format!("{name} must be a positive, finite number")));
+                }
+                if self.rs.is_none() {
+                    return Err(Error::InvalidArgs(format!("-rs must be specified to use Miller cap")))
+                }
+                if self.rs.is_some_and(|rs| !(rs.is_finite() && rs > 0.0)) {
+                    return Err(Error::InvalidArgs(format!("-rs must be a positive, finite number")));
+                }
             }
         }
 
